@@ -1,45 +1,50 @@
-import express from 'express';
-import cors from 'cors';
-import dotenv from 'dotenv';
 
-import connectDB from './config/db.js';
-import eventRoutes from './routes/eventRoutes.js';
-import clubRoutes from './routes/clubRoutes.js';
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+
+import connectDB from "./config/db.js";
+
+import authRoutes from "./routes/authRoutes.js";
+import eventRoutes from "./routes/eventRoutes.js";
+import clubRoutes from "./routes/clubRoutes.js";
+import registrationRoutes from "./routes/registrationRoutes.js";
 
 dotenv.config();
 
+if (!process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET is missing from .env");
+}
+
 const app = express();
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
-// Test route
-app.get('/', (req, res) => {
-    res.send('Backend is running successfully!');
+app.get("/", (req, res) => {
+  res.send("CCEMS Backend is running!");
 });
 
-// Event routes
-app.use('/api/events', eventRoutes);
+// API routes
+app.use("/api/auth", authRoutes);
+app.use("/api/events", eventRoutes);
+app.use("/api/clubs", clubRoutes);
+app.use("/api/registrations", registrationRoutes);
 
-// Club routes
-app.use('/api/clubs', clubRoutes);
-
-// Start server after MongoDB connects
 const startServer = async () => {
-    try {
-        await connectDB();
+  try {
+    await connectDB();
 
-        const PORT = process.env.PORT || 5000;
+    const PORT = process.env.PORT || 5000;
 
-        app.listen(PORT, () => {
-            console.log(`Server running on port ${PORT}`);
-        });
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT}`);
+    });
 
-    } catch (error) {
-        console.error('Server startup failed:', error.message);
-        process.exit(1);
-    }
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
 };
 
 startServer();

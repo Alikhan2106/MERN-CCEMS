@@ -1,23 +1,25 @@
-import express from 'express';
+import express from "express";
+
 import {
-    createEvent,
-    getEvents,
-    updateEvent,
-    deleteEvent,
-} from '../controllers/eventController.js';
+  createEvent,
+  getEvents,
+  updateEvent,
+  deleteEvent,
+} from "../controllers/eventController.js";
 
-const router = express.Router(); 
+import {
+  protect,
+  authorizeRoles,
+} from "../middleware/authMiddleware.js";
 
-//route to create a new product
-router.post('/add', createEvent);
+const router = express.Router();
 
-// route to get all product 
-router.get('/', getEvents);
+// Public: anyone can view events
+router.get("/", getEvents);
 
-//route to update a product by id
-router.put('/update/:id', updateEvent);
-
-//route to delete a product by id
-router.delete('/delete/:id', deleteEvent);
+// Admin only: event management
+router.post("/add", protect, authorizeRoles("admin"), createEvent);
+router.put("/update/:id", protect, authorizeRoles("admin"), updateEvent);
+router.delete("/delete/:id", protect, authorizeRoles("admin"), deleteEvent);
 
 export default router;

@@ -1,23 +1,25 @@
-import express from 'express';
+import express from "express";
+
 import {
-    createClub,
-    getClubs,
-    updateClub,
-    deleteClub,
-} from '../controllers/clubController.js';
+  createClub,
+  getClubs,
+  updateClub,
+  deleteClub,
+} from "../controllers/clubController.js";
 
-const router = express.Router(); 
+import {
+  protect,
+  authorizeRoles,
+} from "../middleware/authMiddleware.js";
 
-//route to create a new product
-router.post('/add', createClub);
+const router = express.Router();
 
-// route to get all product 
-router.get('/', getClubs);
+// Public: anyone can view clubs
+router.get("/", getClubs);
 
-//route to update a product by id
-router.put('/update/:id', updateClub);
-
-//route to delete a product by id
-router.delete('/delete/:id', deleteClub);
+// Admin only: club management
+router.post("/add", protect, authorizeRoles("admin"), createClub);
+router.put("/update/:id", protect, authorizeRoles("admin"), updateClub);
+router.delete("/delete/:id", protect, authorizeRoles("admin"), deleteClub);
 
 export default router;
