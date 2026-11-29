@@ -12,6 +12,221 @@ const StudentDashboard = () => {
   const [clubs, setClubs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [myRegistrations, setMyRegistrations] = useState([]);
+  const [registeringEvent, setRegisteringEvent] = useState(null);
+  const [registrationMessage, setRegistrationMessage] = useState("");
+  const [registrationError, setRegistrationError] = useState("");
+  const [cancellingEvent, setCancellingEvent] = useState(null);
+  const [myClubs, setMyClubs] = useState([]);
+  const [joiningClub, setJoiningClub] = useState(null);
+  const [membershipMessage, setMembershipMessage] = useState("");
+  const [membershipError, setMembershipError] = useState("");
+  const [leavingClub, setLeavingClub] = useState(null);
+  const [showAllPanel, setShowAllPanel] = useState(false);
+  const [allPanelType, setAllPanelType] = useState("events");
+  const [panelSearch, setPanelSearch] = useState("");
+
+
+  const fetchMyRegistrations = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      setRegistrationError("Please log in again to view your registrations.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`${API_URL}/registrations/my`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to fetch registrations.");
+      }
+
+      setMyRegistrations(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setRegistrationError(err.message);
+    }
+  };
+
+
+  const handleRegister = async (eventId) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      setRegistrationError("Please log in again.");
+      return;
+    }
+
+    try {
+      setRegisteringEvent(eventId);
+      setRegistrationMessage("");
+      setRegistrationError("");
+
+      const response = await fetch(
+        `${API_URL}/registrations/${eventId}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Registration failed.");
+      }
+
+      setRegistrationMessage(data.message || "Registration successful!");
+
+      await fetchMyRegistrations();
+    } catch (err) {
+      setRegistrationError(err.message);
+    } finally {
+      setRegisteringEvent(null);
+    }
+  };
+
+  const handleCancelRegistration = async (eventId) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      setRegistrationError("Please log in again.");
+      return;
+    }
+
+    try {
+      setCancellingEvent(eventId);
+      setRegistrationMessage("");
+      setRegistrationError("");
+
+      const response = await fetch(
+        `${API_URL}/registrations/${eventId}/cancel`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Cancellation failed.");
+      }
+
+      setRegistrationMessage(
+        data.message || "Registration cancelled successfully!"
+      );
+
+      await fetchMyRegistrations();
+    } catch (err) {
+      setRegistrationError(err.message);
+    } finally {
+      setCancellingEvent(null);
+    }
+  };
+
+  const fetchMyClubs = async () => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(`${API_URL}/memberships/my`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to fetch your clubs");
+      }
+
+      setMyClubs(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setMembershipError(err.message);
+    }
+  };
+
+  const handleJoinClub = async (clubId) => {
+    try {
+      setJoiningClub(clubId);
+      setMembershipMessage("");
+      setMembershipError("");
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(`${API_URL}/memberships/${clubId}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to join club");
+      }
+
+      setMembershipMessage(data.message || "Successfully joined the club");
+
+      await fetchMyClubs();
+    } catch (err) {
+      setMembershipError(err.message);
+    } finally {
+      setJoiningClub(null);
+    }
+  };
+
+  const handleLeaveClub = async (clubId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to leave this club?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setLeavingClub(clubId);
+      setMembershipMessage("");
+      setMembershipError("");
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/memberships/${clubId}/leave`,
+        {
+          method: "PATCH",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to leave club");
+      }
+
+      setMembershipMessage(data.message);
+      await fetchMyClubs();
+    } catch (err) {
+      setMembershipError(err.message);
+    } finally {
+      setLeavingClub(null);
+    }
+  };
+
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -41,6 +256,9 @@ const StudentDashboard = () => {
     };
 
     fetchDashboardData();
+    fetchMyRegistrations();
+    fetchMyClubs();
+
   }, []);
 
   const upcomingEvents = events
@@ -49,6 +267,16 @@ const StudentDashboard = () => {
 
   const recentEvents = upcomingEvents.slice(0, 3);
   const featuredClubs = clubs.slice(0, 3);
+  const registeredEventIds = new Set(
+    myRegistrations
+      .filter((registration) => registration.status === "registered")
+      .map((registration) => registration.event?._id)
+  );
+  const joinedClubIds = new Set(
+    myClubs
+      .filter((membership) => membership.status === "joined" && membership.club)
+      .map((membership) => membership.club._id)
+  );
 
   const formatDate = (timestamp) => {
     if (!timestamp) return "Date not available";
@@ -71,6 +299,12 @@ const StudentDashboard = () => {
 
   const handleLogout = () => {
     logout();
+  };
+
+  const openAllPanel = (type) => {
+    setAllPanelType(type);
+    setPanelSearch("");
+    setShowAllPanel(true);
   };
 
   return (
@@ -109,6 +343,15 @@ const StudentDashboard = () => {
           </a>
         </nav>
 
+        <a href="#my-events" className="student-nav-link">
+          <span>✓</span>
+          My Events
+        </a>
+        <a href="#my-clubs" className="student-nav-link">
+          <span>◈</span>
+          My Clubs
+        </a>
+
         <div className="student-sidebar-bottom">
           <div className="student-sidebar-profile">
             <div className="student-avatar">
@@ -121,6 +364,9 @@ const StudentDashboard = () => {
             </div>
           </div>
 
+          <button className="student-homepage">
+            <a href="/">Home Page</a>
+            </button>
           <button className="student-logout" onClick={handleLogout}>
             <span>↪</span>
             Logout
@@ -218,6 +464,25 @@ const StudentDashboard = () => {
             {error} Please check whether your backend server is running.
           </div>
         )}
+        {registrationMessage && (
+          <div className="student-registration-success">
+            {registrationMessage}
+          </div>
+        )}
+
+        {registrationError && (
+          <div className="student-error">
+            {registrationError}
+          </div>
+        )}
+
+        {membershipMessage && (
+          <div className="membership-success">{membershipMessage}</div>
+        )}
+
+        {membershipError && (
+          <div className="membership-error">{membershipError}</div>
+        )}
 
         {/* Events */}
         <section className="student-content-section" id="events">
@@ -265,21 +530,128 @@ const StudentDashboard = () => {
 
                     <div className="event-card-details">
                       <span>⌖ {event.venue || "Venue to be announced"}</span>
+
                       <strong>
                         {Number(event.Fees) > 0
                           ? `₹${event.Fees}`
                           : "Free"}
                       </strong>
                     </div>
+
+
+                    <button
+                      className={`student-register-btn ${registeredEventIds.has(event._id) ? "registered" : ""
+                        }`}
+                      disabled={
+                        registeredEventIds.has(event._id) ||
+                        registeringEvent === event._id
+                      }
+                      onClick={() => handleRegister(event._id)}
+                    >
+                      {registeredEventIds.has(event._id)
+                        ? "✓ Registered"
+                        : registeringEvent === event._id
+                          ? "Registering..."
+                          : "Register Now →"}
+                    </button>
                   </div>
                 </article>
               ))}
             </div>
+
+
           ) : (
             <div className="student-empty">
               <span>▤</span>
               <h3>No upcoming events</h3>
               <p>New college events will appear here when available.</p>
+            </div>
+          )}
+        </section>
+        {upcomingEvents.length > 3 && (
+          <div className="student-see-all-wrapper">
+            <button
+              className="student-see-all-btn"
+              onClick={() => openAllPanel("events")}
+            >
+              See All Events <span>↗</span>
+            </button>
+          </div>
+        )}
+
+        {/* My Registered Events */}
+        <section className="student-content-section" id="my-events">
+          <div className="student-section-heading">
+            <div>
+              <span className="section-eyebrow">YOUR ACTIVITIES</span>
+              <h2>My Registered Events</h2>
+              <p>Events you have successfully registered for.</p>
+            </div>
+
+            <span className="section-count">
+              {myRegistrations.length} registered
+            </span>
+          </div>
+
+          {myRegistrations.length > 0 ? (
+            <div className="student-event-grid">
+              {myRegistrations.map((registration) => {
+                const event = registration.event;
+
+                if (!event) return null;
+
+                return (
+                  <article
+                    className="student-event-card"
+                    key={registration._id}
+                  >
+                    <div className="event-image">
+                      {event.image ? (
+                        <img src={event.image} alt={event.title} />
+                      ) : (
+                        <div className="event-image-placeholder">✦</div>
+                      )}
+
+                      <span className="event-category">
+                        {event.category || "Campus Event"}
+                      </span>
+                    </div>
+
+                    <div className="event-card-body">
+                      <div className="event-date">
+                        {formatDate(event.date)}
+                      </div>
+
+                      <h3>{event.title}</h3>
+
+                      <p>
+                        {event.description || "Registered campus event."}
+                      </p>
+
+                      <div className="registered-status">
+                        ✓ Registration Confirmed
+                      </div>
+
+                      <button
+                        className="student-cancel-btn"
+                        disabled={cancellingEvent === event._id}
+                        onClick={() => handleCancelRegistration(event._id)}
+                      >
+                        {cancellingEvent === event._id
+                          ? "Cancelling..."
+                          : "Cancel Registration"}
+                      </button>
+
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="student-empty">
+              <span>▤</span>
+              <h3>No registered events yet</h3>
+              <p>Register for an upcoming event to see it here.</p>
             </div>
           )}
         </section>
@@ -297,6 +669,7 @@ const StudentDashboard = () => {
               {clubs.length} clubs
             </span>
           </div>
+
 
           {loading ? (
             <div className="student-empty">Loading clubs...</div>
@@ -330,9 +703,24 @@ const StudentDashboard = () => {
                           : "Free membership"}
                       </span>
                     </div>
+                    <button
+                      className={`student-join-btn ${joinedClubIds.has(club._id) ? "joined" : ""
+                        }`}
+                      onClick={() => handleJoinClub(club._id)}
+                      disabled={
+                        joinedClubIds.has(club._id) || joiningClub === club._id
+                      }
+                    >
+                      {joiningClub === club._id
+                        ? "Joining..."
+                        : joinedClubIds.has(club._id)
+                          ? "Joined"
+                          : "Join Club"}
+                    </button>
                   </div>
                 </article>
               ))}
+
             </div>
           ) : (
             <div className="student-empty">
@@ -342,6 +730,90 @@ const StudentDashboard = () => {
             </div>
           )}
         </section>
+        {clubs.length > 3 && (
+          <div className="student-see-all-wrapper">
+            <button
+              className="student-see-all-btn"
+              onClick={() => openAllPanel("clubs")}
+            >
+              Explore All Clubs <span>↗</span>
+            </button>
+          </div>
+        )}
+        <section className="student-content-section" id="my-clubs">
+          <div className="section-heading">
+            <div>
+              <span className="section-eyebrow">YOUR COMMUNITIES</span>
+              <h2>My Clubs</h2>
+              <p>Clubs you have successfully joined.</p>
+            </div>
+
+            <span className="section-count">
+              {myClubs.filter(
+                (membership) =>
+                  membership.status === "joined" && membership.club
+              ).length} Joined
+            </span>
+          </div>
+
+          {myClubs.length === 0 ? (
+            <div className="student-empty">
+              <h3>You haven't joined any clubs yet</h3>
+              <p>Explore the available clubs and join a community.</p>
+            </div>
+          ) : (
+            <div className="student-club-grid">
+              {myClubs.map((membership) => {
+                const club = membership.club;
+
+                if (!club) return null;
+
+                return (
+                  <article className="student-club-card" key={membership._id}>
+                    <div className="club-card-icon">
+                      {club.image ? (
+                        <img src={club.image} alt={club.title} />
+                      ) : (
+                        <span>◈</span>
+                      )}
+                    </div>
+
+                    <div className="club-card-content">
+                      <span className="club-category">
+                        {club.category || "Student Community"}
+                      </span>
+
+                      <h3>{club.title}</h3>
+
+                      <p>
+                        {club.description || "Explore this college community."}
+                      </p>
+
+                      <div className="club-card-footer">
+                        <span>Membership Active</span>
+                      </div>
+
+                      <div className="my-club-actions">
+                        <button className="student-join-btn joined" disabled>
+                          <span>✓</span> Joined
+                        </button>
+
+                        <button
+                          className="student-leave-btn"
+                          onClick={() => handleLeaveClub(club._id)}
+                          disabled={leavingClub === club._id}
+                        >
+                          {leavingClub === club._id ? "Leaving..." : "Leave Club"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
 
         {/* Activities */}
         <section className="student-activity-section" id="activities">
@@ -360,9 +832,207 @@ const StudentDashboard = () => {
         <footer className="student-footer">
           © {new Date().getFullYear()} CCEMS. College Club & Event Management System.
         </footer>
+
+        {showAllPanel && (
+          <div
+            className="student-modal-overlay"
+            onClick={() => setShowAllPanel(false)}
+          >
+            <div
+              className="student-modal-panel"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="student-modal-header">
+                <div>
+                  <span className="section-eyebrow">
+                    DISCOVER CCEMS
+                  </span>
+
+                  <h2>
+                    {allPanelType === "events"
+                      ? "Explore All Events"
+                      : "Explore All Clubs"}
+                  </h2>
+
+                  <p>
+                    {allPanelType === "events"
+                      ? "Discover and register for upcoming college events."
+                      : "Find your community and become a member."}
+                  </p>
+                </div>
+
+                <button
+                  className="student-modal-close"
+                  onClick={() => setShowAllPanel(false)}
+                  aria-label="Close panel"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="student-modal-toolbar">
+                <input
+                  type="search"
+                  placeholder={
+                    allPanelType === "events"
+                      ? "Search events..."
+                      : "Search clubs..."
+                  }
+                  value={panelSearch}
+                  onChange={(e) => setPanelSearch(e.target.value)}
+                />
+
+                <span>
+                  {allPanelType === "events"
+                    ? upcomingEvents.filter((event) =>
+                      event.title.toLowerCase().includes(panelSearch.toLowerCase())
+                    ).length
+                    : clubs.filter((club) =>
+                      club.title.toLowerCase().includes(panelSearch.toLowerCase())
+                    ).length
+                  } results
+                </span>
+              </div>
+
+              <div className="student-modal-content">
+                {allPanelType === "events" ? (
+                  (() => {
+                    const filteredEvents = upcomingEvents.filter((event) =>
+                      `${event.title} ${event.category || ""} ${event.venue || ""}`
+                        .toLowerCase()
+                        .includes(panelSearch.toLowerCase())
+                    );
+
+                    return filteredEvents.length === 0 ? (
+                      <div className="student-modal-empty">
+                        <h3>No events found</h3>
+                        <p>Try searching with a different keyword.</p>
+                      </div>
+                    ) : (
+                      <div className="student-modal-grid">
+                        {filteredEvents.map((event) => (
+                          <article
+                            className="student-modal-card"
+                            key={event._id}
+                          >
+                            {event.image ? (
+                              <img src={event.image} alt={event.title} />
+                            ) : (
+                              <div className="student-modal-image-placeholder">
+                                EVENT
+                              </div>
+                            )}
+
+                            <div className="student-modal-card-body">
+                              <span className="club-category">
+                                {event.category || "College Event"}
+                              </span>
+
+                              <h3>{event.title}</h3>
+
+                              <p>{event.description || "Explore this college event."}</p>
+
+                              <div className="student-modal-meta">
+                                <span>📅 {formatDate(event.date)}</span>
+                                <span>📍 {event.venue || "College Campus"}</span>
+                                <span>
+                                  {Number(event.Fees) > 0
+                                    ? `₹${event.Fees}`
+                                    : "Free"}
+                                </span>
+                              </div>
+
+                              <button
+                                className="student-register-btn"
+                                onClick={() => handleRegister(event._id)}
+                                disabled={registeredEventIds.has(event._id) || registeringEvent === event._id}
+                              >
+                                {registeringEvent === event._id
+                                  ? "Registering..."
+                                  : registeredEventIds.has(event._id)
+                                    ? "Registered"
+                                    : "Register Now"}
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    );
+                  })()
+                ) : (
+                  (() => {
+                    const filteredClubs = clubs.filter((club) =>
+                      `${club.title} ${club.category || ""} ${club.description || ""}`
+                        .toLowerCase()
+                        .includes(panelSearch.toLowerCase())
+                    );
+
+                    return filteredClubs.length === 0 ? (
+                      <div className="student-modal-empty">
+                        <h3>No clubs found</h3>
+                        <p>Try searching with a different keyword.</p>
+                      </div>
+                    ) : (
+                      <div className="student-modal-grid">
+                        {filteredClubs.map((club) => (
+                          <article
+                            className="student-modal-card"
+                            key={club._id}
+                          >
+                            {club.image ? (
+                              <img src={club.image} alt={club.title} />
+                            ) : (
+                              <div className="student-modal-image-placeholder">
+                                CLUB
+                              </div>
+                            )}
+
+                            <div className="student-modal-card-body">
+                              <span className="club-category">
+                                {club.category || "Student Community"}
+                              </span>
+
+                              <h3>{club.title}</h3>
+
+                              <p>{club.description || "Explore this college community."}</p>
+
+                              <div className="student-modal-meta">
+                                <span>
+                                  {Number(club.Fees) > 0
+                                    ? `Membership fee: ₹${club.Fees}`
+                                    : "Free membership"}
+                                </span>
+                              </div>
+
+                              <button
+                                className={`student-join-btn ${joinedClubIds.has(club._id) ? "joined" : ""
+                                  }`}
+                                onClick={() => handleJoinClub(club._id)}
+                                disabled={
+                                  joinedClubIds.has(club._id) ||
+                                  joiningClub === club._id
+                                }
+                              >
+                                {joiningClub === club._id
+                                  ? "Joining..."
+                                  : joinedClubIds.has(club._id)
+                                    ? "Joined"
+                                    : "Join Club"}
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
-    
-    <style>{`
+
+      <style>{`
     
 * {
   box-sizing: border-box;
@@ -528,6 +1198,21 @@ const StudentDashboard = () => {
   border-radius: 9px;
   background: #ffffff0d;
   color: #cbd5e1;
+  font-size: 13px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.student-homepage {
+width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 0;
+  border-radius: 9px;
+  background: #ffffff0d;
+  color: #000000;
   font-size: 13px;
   cursor: pointer;
   transition: 0.2s;
@@ -1179,6 +1864,461 @@ const StudentDashboard = () => {
     display: none;
   }
 }
+/* Event Registration Button */
+
+.student-register-btn {
+  width: 100%;
+  margin-top: 15px;
+  padding: 12px 15px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #4f46e5, #6366f1);
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.student-register-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 16px #4f46e544;
+}
+
+.student-register-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.75;
+}
+
+.student-register-btn.registered {
+  background: #dcfce7;
+  color: #15803d;
+  opacity: 1;
+}
+
+/* Registration Messages */
+
+.student-registration-success {
+  margin: 15px 0;
+  padding: 13px 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Registered Event Status */
+
+.registered-status {
+  margin-top: 15px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #dcfce7;
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+
+.student-cancel-btn {
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 15px;
+  border: 1px solid #fecaca;
+  border-radius: 9px;
+  background: #fff1f2;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s ease;
+}
+
+.student-cancel-btn:hover:not(:disabled) {
+  background: #dc2626;
+  color: white;
+  transform: translateY(-2px);
+}
+
+.student-cancel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.student-join-btn {
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.student-join-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(59, 130, 246, 0.25);
+}
+
+.student-join-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
+.student-join-btn.joined {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.membership-success,
+.membership-error {
+  padding: 12px 16px;
+  margin: 12px 0;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.membership-success {
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+}
+
+.membership-error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+}
+
+.my-club-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.my-club-actions .student-join-btn {
+  margin-top: 0;
+}
+
+.student-leave-btn {
+  width: 100%;
+  padding: 10px 16px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.student-leave-btn:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.16);
+  transform: translateY(-1px);
+}
+
+.student-leave-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+
+.student-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  background: rgba(2, 6, 23, 0.76);
+  backdrop-filter: blur(12px);
+  animation: modalFadeIn 0.25s ease;
+}
+
+.student-modal-panel {
+  width: min(1050px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0e1729;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 20px;
+  box-shadow: 0 30px 100px rgba(0, 0, 0, 0.55);
+  animation: modalSlideUp 0.35s cubic-bezier(.2,.8,.2,1);
+}
+
+.student-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 26px 30px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.student-modal-header h2 {
+  margin: 8px 0;
+  color: #f8fafc;
+  font-size: 25px;
+}
+
+.student-modal-header p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.student-modal-close {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  color: #cbd5e1;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.student-modal-close:hover {
+  color: white;
+  background: #334155;
+  transform: rotate(90deg);
+}
+
+.student-modal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 18px 30px;
+}
+
+.student-modal-toolbar input {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 15px;
+  color: #f8fafc;
+  background: #172238;
+  border: 1px solid #293750;
+  border-radius: 10px;
+  outline: none;
+}
+
+.student-modal-toolbar input:focus {
+  border-color: #3b82f6;
+}
+
+.student-modal-toolbar span {
+  flex-shrink: 0;
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.student-modal-content {
+  overflow-y: auto;
+  padding: 5px 30px 30px;
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+
+.student-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.student-modal-card {
+  min-width: 0;
+  overflow: hidden;
+  background: #172238;
+  border: 1px solid #293750;
+  border-radius: 14px;
+  transition: transform 0.25s ease, border-color 0.25s ease;
+}
+
+.student-modal-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(59, 130, 246, 0.6);
+}
+
+.student-modal-card > img,
+.student-modal-image-placeholder {
+  width: 100%;
+  height: 145px;
+  object-fit: cover;
+}
+
+.student-modal-image-placeholder {
+  display: grid;
+  place-items: center;
+  color: #60a5fa;
+  background: linear-gradient(135deg, #1e3a5f, #172238);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.student-modal-card-body {
+  padding: 17px;
+}
+
+.student-modal-card-body h3 {
+  margin: 9px 0;
+  color: #f8fafc;
+  font-size: 17px;
+}
+
+.student-modal-card-body p {
+  min-height: 40px;
+  margin: 0 0 14px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.student-modal-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 15px;
+  color: #a5b4c8;
+  font-size: 11px;
+}
+
+.student-modal-card-body .student-register-btn,
+.student-modal-card-body .student-join-btn {
+  width: 100%;
+  margin-top: 5px;
+}
+
+.student-modal-empty {
+  padding: 65px 20px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.student-modal-empty h3 {
+  color: #f8fafc;
+}
+
+@keyframes modalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modalSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 800px) {
+  .student-modal-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .student-modal-overlay {
+    padding: 10px;
+  }
+
+  .student-modal-panel {
+    max-height: 94vh;
+    border-radius: 15px;
+  }
+
+  .student-modal-header,
+  .student-modal-toolbar {
+    padding: 17px;
+  }
+
+  .student-modal-content {
+    padding: 5px 17px 20px;
+  }
+
+  .student-modal-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .student-modal-header h2 {
+    font-size: 20px;
+  }
+}
+
+
+/* See All Button - Right Aligned */
+.student-see-all-wrapper {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  margin-top: 22px;
+}
+
+.student-see-all-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 11px 20px;
+
+  background: transparent;
+  color: #60a5fa;
+
+  border: 1px solid rgba(96, 165, 250, 0.4);
+  border-radius: 10px;
+
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.student-see-all-btn span {
+  font-size: 17px;
+  transition: transform 0.3s ease;
+}
+
+.student-see-all-btn:hover {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: #60a5fa;
+  color: #93c5fd;
+  box-shadow: 0 5px 20px rgba(59, 130, 246, 0.15);
+  transform: translateY(-2px);
+}
+
+.student-see-all-btn:hover span {
+  transform: translate(3px, -3px);
+}
+
+@media (max-width: 600px) {
+  .student-see-all-wrapper {
+    margin-top: 16px;
+  }
+
+  .student-see-all-btn {
+    padding: 10px 15px;
+    font-size: 12px;
+  }
+}
+
 
 @media (prefers-reduced-motion: reduce) {
   .student-event-card,

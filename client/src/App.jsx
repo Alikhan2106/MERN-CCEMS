@@ -23,6 +23,7 @@ import ProtectedRoute from "./auth/ProtectedRoute";
 import AdminDashboard from "./admin/AdminDashboard";
 import StudentDashboard from "./student/StudentDashboard";
 import { AuthProvider } from "./context/AuthContext";
+import MembershipManagement from "./admin/MembershipManagement";
 
 
 
@@ -54,9 +55,9 @@ const router = createBrowserRouter([
     element: <ProtectedRoute allowedRoles={["admin"]} />,
     children: [
       {
-      element: <AdminLayout />,
-      children: [
-      {
+        element: <AdminLayout />,
+        children: [
+          {
             path: "/admin/dashboard",
             element: <AdminDashboard />,
           },
@@ -84,10 +85,14 @@ const router = createBrowserRouter([
             path: "/admin/Clubs/edit/:id",
             element: <UpdateClub />,
           },
+          {
+            path: "/admin/Memberships",
+            element: <MembershipManagement />,
+          },
+        ],
+      },
     ],
   },
-],
-},
   // Student-only routes
   {
     element: <ProtectedRoute allowedRoles={["student"]} />,

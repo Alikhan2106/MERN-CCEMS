@@ -4,114 +4,122 @@ import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const AdminLayout = () => {
-    const { user, logout } = useAuth();
-    const location = useLocation();
+  const { user, logout } = useAuth();
+  const location = useLocation();
 
-    const navigation = [
-        {
-            name: "Dashboard",
-            path: "/admin/dashboard",
-            icon: "⌂",
-        },
-        {
-            name: "Manage Events",
-            path: "/admin/Events",
-            icon: "▤",
-        },
-        {
-            name: "Add Event",
-            path: "/admin/Events/add",
-            icon: "＋",
-        },
-        {
-            name: "Manage Clubs",
-            path: "/admin/Clubs",
-            icon: "◈",
-        },
-        {
-            name: "Add Club",
-            path: "/admin/Clubs/add",
-            icon: "＋",
-        },
-    ];
+  const navigation = [
+    {
+      name: "Dashboard",
+      path: "/admin/dashboard",
+      icon: "⌂",
+    },
+    {
+      name: "Manage Events",
+      path: "/admin/Events",
+      icon: "▤",
+    },
+    {
+      name: "Add Event",
+      path: "/admin/Events/add",
+      icon: "＋",
+    },
+    {
+      name: "Manage Clubs",
+      path: "/admin/Clubs",
+      icon: "◈",
+    },
+    {
+      name: "Add Club",
+      path: "/admin/Clubs/add",
+      icon: "＋",
+    },
+    {
+      name: "Memberships",
+      path: "/admin/Memberships",
+      icon: "M",
+    },
+  ];
 
-    const handleLogout = () => {
-        logout();
-    };
+  const handleLogout = () => {
+    logout();
+  };
 
-    return (
-        <div className="admin-layout">
+  return (
+    <div className="admin-layout">
 
-            {/* Sidebar */}
-            <aside className="admin-sidebar">
+      {/* Sidebar */}
+      <aside className="admin-sidebar">
 
-                <Link to="/admin/dashboard" className="sidebar-brand">
-                    <div className="brand-logo">C</div>
+        <Link to="/admin/dashboard" className="sidebar-brand">
+          <div className="brand-logo">C</div>
 
-                    <div>
-                        <h2>CCEMS</h2>
-                        <span>MANAGEMENT SYSTEM</span>
-                    </div>
-                </Link>
+          <div>
+            <h2>CCEMS</h2>
+            <span>MANAGEMENT SYSTEM</span>
+          </div>
+        </Link>
 
-                <div className="sidebar-section-label">
-                    MAIN MENU
-                </div>
+        <div className="sidebar-section-label">
+          MAIN MENU
+        </div>
 
-                <nav className="admin-nav">
-                    {navigation.map((item) => {
-                        const isActive =
-                            location.pathname === item.path ||
-                            (item.path !== "/admin/dashboard" &&
-                                location.pathname.startsWith(item.path + "/"));
+        <nav className="admin-nav">
+          {navigation.map((item) => {
+            const isActive =
+              location.pathname === item.path ||
+              (item.path !== "/admin/dashboard" &&
+                location.pathname.startsWith(item.path + "/"));
 
-                        return (
-                            <Link
-                                key={item.path}
-                                to={item.path}
-                                className={`admin-nav-link ${isActive ? "active" : ""
-                                    }`}
-                            >
-                                <span className="nav-icon">{item.icon}</span>
-                                <span>{item.name}</span>
-                                {isActive && <span className="nav-indicator"></span>}
-                            </Link>
-                        );
-                    })}
-                </nav>
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                className={`admin-nav-link ${isActive ? "active" : ""
+                  }`}
+              >
+                <span className="nav-icon">{item.icon}</span>
+                <span>{item.name}</span>
+                {isActive && <span className="nav-indicator"></span>}
+              </Link>
+            );
+          })}
+        </nav>
 
-                <div className="sidebar-bottom">
+        <div className="sidebar-bottom">
 
-                    <div className="sidebar-user">
-                        <div className="sidebar-avatar">
-                            {(user?.name || "A").charAt(0).toUpperCase()}
-                        </div>
+          <div className="sidebar-user">
+            <div className="sidebar-avatar">
+              {(user?.name || "A").charAt(0).toUpperCase()}
+            </div>
 
-                        <div>
-                            <strong>{user?.name || "Administrator"}</strong>
-                            <span>Administrator</span>
-                        </div>
-                    </div>
+            <div>
+              <strong>{user?.name || "Administrator"}</strong>
+              <span>Administrator</span>
+            </div>
+          </div>
+          <button className="admin-homepage">
+            <a href="/">Home Page</a>
+          </button>
 
-                    <button onClick={handleLogout} className="logout-btn">
-                        <span>↪</span>
-                        Logout
-                    </button>
+          <button onClick={handleLogout} className="logout-btn">
+            <span>↪</span>
+            Logout
+          </button>
 
-                    <div className="sidebar-version">
-                        CCEMS · Admin Workspace
-                    </div>
+          <div className="sidebar-version">
+            CCEMS · Admin Workspace
+          </div>
 
-                </div>
-            </aside>
+        </div>
+      </aside>
 
-            {/* Page Content */}
-            <main className="admin-main">
-                <Outlet />
-            </main>
+      {/* Page Content */}
+      <main className="admin-main">
+        <Outlet />
+      </main>
 
 
-            <style>{`
+      <style>{`
 
 .admin-layout {
   --primary: #6558e8;
@@ -280,6 +288,19 @@ const AdminLayout = () => {
   transition: all 0.25s ease;
 }
 
+.admin-homepage {
+width: 100%;
+  padding: 12px;
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 10px;
+  background: rgba(239,68,68,0.1);
+  color: #ffb1b1;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
 .logout-btn:hover {
   background: #dc4545;
   color: white;
@@ -337,9 +358,9 @@ const AdminLayout = () => {
 }
 
         `}
-            </style>
-        </div>
-    );
+      </style>
+    </div>
+  );
 };
 
 export default AdminLayout;

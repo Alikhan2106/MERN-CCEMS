@@ -1,4 +1,3 @@
-
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -9,6 +8,7 @@ import authRoutes from "./routes/authRoutes.js";
 import eventRoutes from "./routes/eventRoutes.js";
 import clubRoutes from "./routes/clubRoutes.js";
 import registrationRoutes from "./routes/registrationRoutes.js";
+import membershipRoutes from "./routes/membershipRoutes.js";
 
 dotenv.config();
 
@@ -30,6 +30,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/events", eventRoutes);
 app.use("/api/clubs", clubRoutes);
 app.use("/api/registrations", registrationRoutes);
+app.use("/api/memberships", membershipRoutes);
 
 const startServer = async () => {
   try {

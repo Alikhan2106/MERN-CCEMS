@@ -90,3 +90,43 @@ export const getMyRegistrations = async (req, res) => {
     });
   }
 };
+
+//cancell registration 
+export const cancelRegistration = async (req, res) => {
+  try {
+    const { eventId } = req.params;
+    const studentId = req.user._id;
+
+    const registration = await Registration.findOne({
+      student: studentId,
+      event: eventId,
+    });
+
+    if (!registration) {
+      return res.status(404).json({
+        message: "Registration not found",
+      });
+    }
+
+    if (registration.status === "cancelled") {
+      return res.status(400).json({
+        message: "This registration is already cancelled",
+      });
+    }
+
+    registration.status = "cancelled";
+    await registration.save();
+
+    return res.status(200).json({
+      message: "Event registration cancelled successfully",
+      registration,
+    });
+  } catch (error) {
+    console.error("Cancellation error:", error);
+
+    return res.status(500).json({
+      message: "Unable to cancel registration",
+    });
+  }
+};
+
