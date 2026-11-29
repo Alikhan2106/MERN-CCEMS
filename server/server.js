@@ -9,6 +9,7 @@ import eventRoutes from "./routes/eventRoutes.js";
 import clubRoutes from "./routes/clubRoutes.js";
 import registrationRoutes from "./routes/registrationRoutes.js";
 import membershipRoutes from "./routes/membershipRoutes.js";
+import coordinatorRoutes from "./routes/coordinatorRoutes.js";
 
 dotenv.config();
 
@@ -31,6 +32,7 @@ app.use("/api/events", eventRoutes);
 app.use("/api/clubs", clubRoutes);
 app.use("/api/registrations", registrationRoutes);
 app.use("/api/memberships", membershipRoutes);
+app.use("/api/coordinators", coordinatorRoutes);
 
 const startServer = async () => {
   try {

@@ -1,9 +1,9 @@
 
 import React from "react";
-import { Navigate, Outlet } from "react-router";
+import { Navigate, Outlet } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
-export default function ProtectedRoute({ allowedRoles }) {
+export default function ProtectedRoute({ allowedRoles = [] }) {
   const { user, loading } = useAuth();
 
   if (loading) {
@@ -14,15 +14,16 @@ export default function ProtectedRoute({ allowedRoles }) {
     return <Navigate to="/login" replace />;
   }
 
-  if (allowedRoles && !allowedRoles.includes(user.role)) {
-    return (
-      <Navigate
-        to={user.role === "admin"
-          ? "/admin/dashboard"
-          : "/student/dashboard"}
-        replace
-      />
-    );
+  if (!allowedRoles.includes(user.role)) {
+    if (user.role === "admin") {
+      return <Navigate to="/admin/dashboard" replace />;
+    }
+
+    if (user.role === "clubCoordinator") {
+      return <Navigate to="/coordinator/dashboard" replace />;
+    }
+
+    return <Navigate to="/student/dashboard" replace />;
   }
 
   return <Outlet />;

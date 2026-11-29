@@ -97,9 +97,9 @@ const AdminLayout = () => {
               <span>Administrator</span>
             </div>
           </div>
-          <button className="admin-homepage">
-            <a href="/">Home Page</a>
-          </button>
+          <Link to="/" className="admin-homepage">
+            Home Page
+          </Link>
 
           <button onClick={handleLogout} className="logout-btn">
             <span>↪</span>

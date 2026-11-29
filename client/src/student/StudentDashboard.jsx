@@ -25,6 +25,11 @@ const StudentDashboard = () => {
   const [showAllPanel, setShowAllPanel] = useState(false);
   const [allPanelType, setAllPanelType] = useState("events");
   const [panelSearch, setPanelSearch] = useState("");
+  const [coordinatorApplications, setCoordinatorApplications] = useState([]);
+  const [selectedCoordinatorClub, setSelectedCoordinatorClub] = useState("");
+  const [applyingCoordinator, setApplyingCoordinator] = useState(false);
+  const [coordinatorMessage, setCoordinatorMessage] = useState("");
+  const [coordinatorError, setCoordinatorError] = useState("");
 
 
   const fetchMyRegistrations = async () => {
@@ -139,7 +144,7 @@ const StudentDashboard = () => {
     try {
       const token = localStorage.getItem("token");
 
-      const response = await fetch(`${API_URL}/memberships/my`, {
+      const response = await fetch(`${API_URL}/memberships/my-requests`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -148,12 +153,87 @@ const StudentDashboard = () => {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Unable to fetch your clubs");
+        throw new Error(data.message || "Unable to fetch membership requests");
       }
 
       setMyClubs(Array.isArray(data) ? data : []);
     } catch (err) {
       setMembershipError(err.message);
+    }
+  };
+
+  const fetchCoordinatorApplications = async () => {
+    try {
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(
+        `${API_URL}/coordinators/my-applications`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to fetch coordinator applications"
+        );
+      }
+
+      setCoordinatorApplications(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setCoordinatorError(err.message);
+    }
+  };
+
+  const handleCoordinatorApplication = async (e) => {
+    e.preventDefault();
+
+    if (!selectedCoordinatorClub) {
+      setCoordinatorError("Please select a club.");
+      return;
+    }
+
+    try {
+      setApplyingCoordinator(true);
+      setCoordinatorMessage("");
+      setCoordinatorError("");
+
+      const token = localStorage.getItem("token");
+
+      const response = await fetch(`${API_URL}/coordinators/apply`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          clubId: selectedCoordinatorClub,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          data.message || "Unable to submit coordinator application"
+        );
+      }
+
+      setCoordinatorMessage(
+        data.message || "Coordinator application submitted successfully."
+      );
+
+      setSelectedCoordinatorClub("");
+
+      await fetchCoordinatorApplications();
+    } catch (err) {
+      setCoordinatorError(err.message);
+    } finally {
+      setApplyingCoordinator(false);
     }
   };
 
@@ -175,10 +255,12 @@ const StudentDashboard = () => {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Unable to join club");
+        throw new Error(data.message || "Unable to submit membership request");
       }
 
-      setMembershipMessage(data.message || "Successfully joined the club");
+      setMembershipMessage(
+        data.message || "Your membership request has been submitted."
+      );
 
       await fetchMyClubs();
     } catch (err) {
@@ -258,6 +340,7 @@ const StudentDashboard = () => {
     fetchDashboardData();
     fetchMyRegistrations();
     fetchMyClubs();
+    fetchCoordinatorApplications();
 
   }, []);
 
@@ -272,11 +355,38 @@ const StudentDashboard = () => {
       .filter((registration) => registration.status === "registered")
       .map((registration) => registration.event?._id)
   );
+  const membershipByClub = new Map(
+    myClubs
+      .filter((membership) => membership.club)
+      .map((membership) => [
+        membership.club._id,
+        membership,
+      ])
+  );
+
   const joinedClubIds = new Set(
     myClubs
-      .filter((membership) => membership.status === "joined" && membership.club)
+      .filter(
+        (membership) =>
+          membership.status === "joined" && membership.club
+      )
       .map((membership) => membership.club._id)
   );
+
+  const getMembershipStatus = (clubId) => {
+    return membershipByClub.get(clubId)?.status || null;
+  };
+
+  const getMembershipLabel = (status) => {
+    const labels = {
+      pending: "Request Pending",
+      joined: "Joined",
+      rejected: "Request Rejected",
+      left: "Previously Left",
+    };
+
+    return labels[status] || "Not a Member";
+  };
 
   const formatDate = (timestamp) => {
     if (!timestamp) return "Date not available";
@@ -351,6 +461,10 @@ const StudentDashboard = () => {
           <span>◈</span>
           My Clubs
         </a>
+        <a href="#coordinator-application" className="student-nav-link">
+          <span>♛</span>
+          Become Coordinator
+        </a>
 
         <div className="student-sidebar-bottom">
           <div className="student-sidebar-profile">
@@ -366,7 +480,7 @@ const StudentDashboard = () => {
 
           <button className="student-homepage">
             <a href="/">Home Page</a>
-            </button>
+          </button>
           <button className="student-logout" onClick={handleLogout}>
             <span>↪</span>
             Logout
@@ -704,18 +818,25 @@ const StudentDashboard = () => {
                       </span>
                     </div>
                     <button
-                      className={`student-join-btn ${joinedClubIds.has(club._id) ? "joined" : ""
+                      className={`student-join-btn ${getMembershipStatus(club._id) === "joined" ? "joined" : ""
                         }`}
                       onClick={() => handleJoinClub(club._id)}
                       disabled={
-                        joinedClubIds.has(club._id) || joiningClub === club._id
+                        ["joined", "pending"].includes(getMembershipStatus(club._id)) ||
+                        joiningClub === club._id
                       }
                     >
                       {joiningClub === club._id
-                        ? "Joining..."
-                        : joinedClubIds.has(club._id)
-                          ? "Joined"
-                          : "Join Club"}
+                        ? "Submitting..."
+                        : getMembershipStatus(club._id) === "joined"
+                          ? "✓ Joined"
+                          : getMembershipStatus(club._id) === "pending"
+                            ? "Request Pending"
+                            : getMembershipStatus(club._id) === "rejected"
+                              ? "Apply Again"
+                              : getMembershipStatus(club._id) === "left"
+                                ? "Rejoin Club"
+                                : "Join Club"}
                     </button>
                   </div>
                 </article>
@@ -741,25 +862,22 @@ const StudentDashboard = () => {
           </div>
         )}
         <section className="student-content-section" id="my-clubs">
-          <div className="section-heading">
+          <div className="student-section-heading">
             <div>
               <span className="section-eyebrow">YOUR COMMUNITIES</span>
-              <h2>My Clubs</h2>
-              <p>Clubs you have successfully joined.</p>
+              <h2>My Club Requests</h2>
+              <p>Track your club membership applications and memberships.</p>
             </div>
 
             <span className="section-count">
-              {myClubs.filter(
-                (membership) =>
-                  membership.status === "joined" && membership.club
-              ).length} Joined
+              {myClubs.length} Requests
             </span>
           </div>
 
-          {myClubs.length === 0 ? (
+          {myClubs.filter((membership) => membership.club).length === 0 ? (
             <div className="student-empty">
-              <h3>You haven't joined any clubs yet</h3>
-              <p>Explore the available clubs and join a community.</p>
+              <h3>No club requests yet</h3>
+              <p>Explore available clubs and submit a membership request.</p>
             </div>
           ) : (
             <div className="student-club-grid">
@@ -790,28 +908,178 @@ const StudentDashboard = () => {
                       </p>
 
                       <div className="club-card-footer">
-                        <span>Membership Active</span>
+                        <strong>
+                          Membership Status: {getMembershipLabel(membership.status)}
+                        </strong>
                       </div>
 
-                      <div className="my-club-actions">
-                        <button className="student-join-btn joined" disabled>
-                          <span>✓</span> Joined
-                        </button>
+                      {membership.status === "joined" && (
+                        <div className="my-club-actions">
+                          <button className="student-join-btn joined" disabled>
+                            ✓ Membership Active
+                          </button>
 
+                          <button
+                            className="student-leave-btn"
+                            onClick={() => handleLeaveClub(club._id)}
+                            disabled={leavingClub === club._id}
+                          >
+                            {leavingClub === club._id
+                              ? "Leaving..."
+                              : "Leave Club"}
+                          </button>
+                        </div>
+                      )}
+
+                      {membership.status === "pending" && (
+                        <button className="student-join-btn" disabled>
+                          ⏳ Waiting for Coordinator Approval
+                        </button>
+                      )}
+
+                      {membership.status === "rejected" && (
                         <button
-                          className="student-leave-btn"
-                          onClick={() => handleLeaveClub(club._id)}
-                          disabled={leavingClub === club._id}
+                          className="student-join-btn"
+                          onClick={() => handleJoinClub(club._id)}
+                          disabled={joiningClub === club._id}
                         >
-                          {leavingClub === club._id ? "Leaving..." : "Leave Club"}
+                          {joiningClub === club._id
+                            ? "Submitting..."
+                            : "Apply Again"}
                         </button>
-                      </div>
+                      )}
+
+                      {membership.status === "left" && (
+                        <button
+                          className="student-join-btn"
+                          onClick={() => handleJoinClub(club._id)}
+                          disabled={joiningClub === club._id}
+                        >
+                          {joiningClub === club._id
+                            ? "Submitting..."
+                            : "Rejoin Club"}
+                        </button>
+                      )}
                     </div>
                   </article>
                 );
               })}
             </div>
           )}
+        </section>
+
+        {/* Become a Club Coordinator */}
+        <section className="student-content-section" id="coordinator-application">
+          <div className="student-section-heading">
+            <div>
+              <span className="section-eyebrow">LEAD YOUR COMMUNITY</span>
+              <h2>Become a Club Coordinator</h2>
+              <p>
+                Apply to manage a college club and help organize its activities.
+              </p>
+            </div>
+
+            <span className="section-count">
+              {coordinatorApplications.length} Applications
+            </span>
+          </div>
+
+          <div className="coordinator-application-box">
+            <div className="coordinator-application-info">
+              <div className="coordinator-application-icon">♛</div>
+
+              <div>
+                <h3>Apply for a Coordinator Position</h3>
+                <p>
+                  Select a club and submit your application.
+                  The college administrator will review your request.
+                </p>
+              </div>
+            </div>
+
+            <form
+              className="coordinator-application-form"
+              onSubmit={handleCoordinatorApplication}
+            >
+              <select
+                value={selectedCoordinatorClub}
+                onChange={(e) => setSelectedCoordinatorClub(e.target.value)}
+                required
+              >
+                <option value="">Select a club</option>
+
+                {clubs.map((club) => (
+                  <option key={club._id} value={club._id}>
+                    {club.title}
+                  </option>
+                ))}
+              </select>
+
+              <button type="submit" disabled={applyingCoordinator}>
+                {applyingCoordinator ? "Submitting..." : "Apply Now →"}
+              </button>
+            </form>
+
+            {coordinatorMessage && (
+              <div className="coordinator-success">
+                {coordinatorMessage}
+              </div>
+            )}
+
+            {coordinatorError && (
+              <div className="coordinator-error">
+                {coordinatorError}
+              </div>
+            )}
+          </div>
+
+          <div className="coordinator-history">
+            <h3>My Coordinator Applications</h3>
+
+            {coordinatorApplications.length === 0 ? (
+              <div className="student-empty">
+                <h3>No coordinator applications</h3>
+                <p>Your submitted applications will appear here.</p>
+              </div>
+            ) : (
+              <div className="coordinator-application-list">
+                {coordinatorApplications.map((application) => (
+                  <article
+                    className="coordinator-application-card"
+                    key={application._id}
+                  >
+                    <div>
+                      <span className="club-category">
+                        COORDINATOR APPLICATION
+                      </span>
+
+                      <h4>{application.club?.title || "Club unavailable"}</h4>
+
+                      <p>
+                        Applied on:{" "}
+                        {application.createdAt
+                          ? new Date(application.createdAt).toLocaleDateString("en-IN")
+                          : "Date unavailable"}
+                      </p>
+
+                      {application.status === "rejected" &&
+                        application.rejectionReason && (
+                          <p className="coordinator-rejection-reason">
+                            Reason: {application.rejectionReason}
+                          </p>
+                        )}
+                    </div>
+
+                    <span
+                      className={`coordinator-status coordinator-status-${application.status}`}
+                    >
+                      {application.status?.toUpperCase() || "UNKNOWN"}
+                    </span>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
 
 
@@ -1005,19 +1273,25 @@ const StudentDashboard = () => {
                               </div>
 
                               <button
-                                className={`student-join-btn ${joinedClubIds.has(club._id) ? "joined" : ""
+                                className={`student-join-btn ${getMembershipStatus(club._id) === "joined" ? "joined" : ""
                                   }`}
                                 onClick={() => handleJoinClub(club._id)}
                                 disabled={
-                                  joinedClubIds.has(club._id) ||
+                                  ["joined", "pending"].includes(getMembershipStatus(club._id)) ||
                                   joiningClub === club._id
                                 }
                               >
                                 {joiningClub === club._id
-                                  ? "Joining..."
-                                  : joinedClubIds.has(club._id)
-                                    ? "Joined"
-                                    : "Join Club"}
+                                  ? "Submitting..."
+                                  : getMembershipStatus(club._id) === "joined"
+                                    ? "✓ Joined"
+                                    : getMembershipStatus(club._id) === "pending"
+                                      ? "Request Pending"
+                                      : getMembershipStatus(club._id) === "rejected"
+                                        ? "Apply Again"
+                                        : getMembershipStatus(club._id) === "left"
+                                          ? "Rejoin Club"
+                                          : "Join Club"}
                               </button>
                             </div>
                           </article>
@@ -2326,6 +2600,185 @@ width: 100%;
   .student-nav-link,
   .welcome-button {
     transition: none;
+  }
+}
+
+/* Coordinator Application */
+
+.coordinator-application-box {
+  padding: 24px;
+  border: 1px solid #e0e7ff;
+  border-radius: 15px;
+  background: white;
+  box-shadow: 0 4px 15px #17255408;
+}
+
+.coordinator-application-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.coordinator-application-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 14px;
+  background: #eef2ff;
+  color: #4f46e5;
+  font-size: 27px;
+}
+
+.coordinator-application-info h3 {
+  margin: 0 0 7px;
+  color: #172554;
+  font-size: 16px;
+}
+
+.coordinator-application-info p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.coordinator-application-form {
+  display: flex;
+  gap: 12px;
+}
+
+.coordinator-application-form select {
+  flex: 1;
+  min-width: 0;
+  padding: 13px 15px;
+  border: 1px solid #dbe2f0;
+  border-radius: 9px;
+  outline: none;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 13px;
+}
+
+.coordinator-application-form select:focus {
+  border-color: #6366f1;
+}
+
+.coordinator-application-form button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(110deg, #4f46e5, #6366f1);
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.coordinator-application-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.coordinator-success,
+.coordinator-error {
+  margin-top: 15px;
+  padding: 12px 15px;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.coordinator-success {
+  background: #f0fdf4;
+  color: #15803d;
+}
+
+.coordinator-error {
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
+.coordinator-history {
+  margin-top: 25px;
+}
+
+.coordinator-history > h3 {
+  margin-bottom: 15px;
+  color: #172554;
+  font-size: 17px;
+}
+
+.coordinator-application-list {
+  display: grid;
+  gap: 12px;
+}
+
+.coordinator-application-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 18px;
+  border: 1px solid #e9eaf2;
+  border-radius: 12px;
+  background: white;
+}
+
+.coordinator-application-card h4 {
+  margin: 7px 0;
+  color: #172554;
+  font-size: 15px;
+}
+
+.coordinator-application-card p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.coordinator-rejection-reason {
+  margin-top: 8px !important;
+  color: #dc2626 !important;
+}
+
+.coordinator-status {
+  padding: 7px 11px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.coordinator-status-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.coordinator-status-approved {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.coordinator-status-rejected {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+@media (max-width: 600px) {
+  .coordinator-application-form {
+    flex-direction: column;
+  }
+
+  .coordinator-application-form button {
+    width: 100%;
+  }
+
+  .coordinator-application-card {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }
 

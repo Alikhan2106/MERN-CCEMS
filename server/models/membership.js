@@ -8,21 +8,24 @@ const membershipSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+
     club: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "club",
       required: true,
     },
+
     status: {
       type: String,
-      enum: ["joined", "left"],
-      default: "joined",
+      enum: ["pending", "joined", "rejected", "left"],
+      default: "pending",
     },
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+  }
 );
 
-// Prevent duplicate membership records
 membershipSchema.index(
   { student: 1, club: 1 },
   { unique: true }

@@ -20,12 +20,19 @@ import AdminLayout from "./admin/AdminLayout";
 import Login from "./auth/Login";
 import Signup from "./auth/Signup";
 import ProtectedRoute from "./auth/ProtectedRoute";
+
 import AdminDashboard from "./admin/AdminDashboard";
 import StudentDashboard from "./student/StudentDashboard";
-import { AuthProvider } from "./context/AuthContext";
 import MembershipManagement from "./admin/MembershipManagement";
 
+import CoordinatorDashboard from "./coordinator/CoordinatorDashboard";
+import CoordinatorLayout from "./coordinator/CoordinatorLayout";
 
+import { AuthProvider } from "./context/AuthContext";
+import CoordinatorEventList from "./coordinator/CoordinatorEventList";
+import CoordinatorAddEvent from "./coordinator/CoordinatorAddEvent";
+import CoordinatorEditEvent from "./coordinator/CoordinatorEditEvent";
+import CoordinatorMemberships from "./coordinator/CoordinatorMemberships";
 
 const router = createBrowserRouter([
   // Public routes
@@ -93,6 +100,7 @@ const router = createBrowserRouter([
       },
     ],
   },
+
   // Student-only routes
   {
     element: <ProtectedRoute allowedRoles={["student"]} />,
@@ -102,6 +110,44 @@ const router = createBrowserRouter([
         element: <StudentDashboard />,
       },
     ],
+  },
+
+  // Coordinator-only routes
+  {
+    element: <ProtectedRoute allowedRoles={["clubCoordinator"]} />,
+    children: [
+      {
+        element: <CoordinatorLayout />,
+        children: [
+          {
+            path: "/coordinator/dashboard",
+            element: <CoordinatorDashboard />,
+          },
+          {
+            path: "/coordinator/events",
+            element: <CoordinatorEventList />,
+          },
+          {
+            path: "/coordinator/events/add",
+            element: <CoordinatorAddEvent />,
+          },
+          {
+            path: "/coordinator/events/edit/:id",
+            element: <CoordinatorEditEvent />,
+          },
+          {
+            path: "/coordinator/memberships",
+            element: <CoordinatorMemberships />,
+          },
+        ],
+      },
+    ],
+  },
+
+  // Fallback
+  {
+    path: "*",
+    element: <Navigate to="/" replace />,
   },
 ]);
 

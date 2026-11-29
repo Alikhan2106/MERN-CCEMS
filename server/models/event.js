@@ -1,32 +1,42 @@
+
 import mongoose from "mongoose";
 
-const eventschema = new mongoose.Schema({
+const eventSchema = new mongoose.Schema(
+  {
     title: {
-        type: String,
-        required: true,
+      type: String,
+      required: true,
     },
-    description: {
-        type: String,
-    },
-    date: {
-        type: Number,
-        required: true,
-    },
-    category: {
-        type: String,
-    },
-    image: {
-        type: String,
-    },
-    venue: {
-        type: String,
-        required: true,
-    },
-    Fees: {
-        type: Number,
-    },
-},{
-        timestamps: true,
-});
 
-export default mongoose.model("event", eventschema);
+    description: String,
+
+    date: {
+      type: Number,
+      required: true,
+    },
+
+    category: String,
+    image: String,
+
+    venue: {
+      type: String,
+      required: true,
+    },
+
+    Fees: {
+      type: Number,
+      default: 0,
+    },
+
+    club: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "club",
+      default: null,
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export default mongoose.model("event", eventSchema);

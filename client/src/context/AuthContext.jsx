@@ -14,21 +14,29 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const refreshUser = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      setUser(null);
+      return null;
+    }
+
+    try {
+      const response = await api.get("/auth/me");
+      setUser(response.data.user);
+      return response.data.user;
+    } catch (error) {
+      localStorage.removeItem("token");
+      setUser(null);
+      return null;
+    }
+  };
+
   useEffect(() => {
     const verifyUser = async () => {
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-
       try {
-        const response = await api.get("/auth/me");
-        setUser(response.data.user);
-      } catch (error) {
-        localStorage.removeItem("token");
-        setUser(null);
+        await refreshUser();
       } finally {
         setLoading(false);
       }
@@ -65,7 +73,14 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, signup, logout }}
+      value={{
+        user,
+        loading,
+        login,
+        signup,
+        logout,
+        refreshUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

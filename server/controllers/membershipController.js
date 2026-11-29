@@ -1,19 +1,28 @@
+
 import mongoose from "mongoose";
 import Membership from "../models/membership.js";
 import Club from "../models/club.js";
 import User from "../models/user.js";
 
-// Join a club
+// Student: Request to join a club
 export const joinClub = async (req, res) => {
   try {
     const { clubId } = req.params;
     const studentId = req.user._id;
 
+    if (!mongoose.Types.ObjectId.isValid(clubId)) {
+      return res.status(400).json({ message: "Invalid club ID" });
+    }
+
     const club = await Club.findById(clubId);
 
     if (!club) {
-      return res.status(404).json({
-        message: "Club not found",
+      return res.status(404).json({ message: "Club not found" });
+    }
+
+    if (club.coordinator?.toString() === studentId.toString()) {
+      return res.status(409).json({
+        message: "You are already the coordinator of this club",
       });
     }
 
@@ -25,15 +34,22 @@ export const joinClub = async (req, res) => {
     if (existingMembership) {
       if (existingMembership.status === "joined") {
         return res.status(409).json({
-          message: "You have already joined this club",
+          message: "You are already a member of this club",
         });
       }
 
-      existingMembership.status = "joined";
+      if (existingMembership.status === "pending") {
+        return res.status(409).json({
+          message: "Your membership request is already pending",
+        });
+      }
+
+      // Allow a student to apply again after rejection or leaving.
+      existingMembership.status = "pending";
       await existingMembership.save();
 
       return res.status(200).json({
-        message: "You have successfully joined the club",
+        message: "Your club membership request has been submitted",
         membership: existingMembership,
       });
     }
@@ -41,38 +57,38 @@ export const joinClub = async (req, res) => {
     const membership = await Membership.create({
       student: studentId,
       club: clubId,
+      status: "pending",
     });
 
     return res.status(201).json({
-      message: "You have successfully joined the club",
+      message: "Your club membership request has been submitted",
       membership,
     });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(409).json({
-        message: "You have already joined this club",
+        message: "A membership request already exists",
       });
     }
 
     console.error("Join club error:", error);
 
     return res.status(500).json({
-      message: "Unable to join club",
+      message: "Unable to submit club membership request",
     });
   }
 };
 
-// Get logged-in student's clubs
+// Student: Get only joined clubs (preserves existing dashboard behavior)
+// Student: Get all club memberships and their statuses
 export const getMyClubs = async (req, res) => {
   try {
     const memberships = await Membership.find({
       student: req.user._id,
-      status: "joined",
     })
-      .populate("club")
-      .sort({ createdAt: -1 });
+      .populate("club", "title category image description")
+      .sort({ updatedAt: -1 });
 
-    // Ignore memberships whose club document no longer exists
     const validMemberships = memberships.filter(
       (membership) => membership.club !== null
     );
@@ -82,30 +98,51 @@ export const getMyClubs = async (req, res) => {
     console.error("Fetch memberships error:", error);
 
     return res.status(500).json({
-      message: "Unable to fetch your clubs",
+      message: "Unable to fetch your memberships",
     });
   }
 };
 
-// Leave a club
+// Student: Get all membership requests and their statuses
+export const getMyMembershipRequests = async (req, res) => {
+  try {
+    const memberships = await Membership.find({
+      student: req.user._id,
+    })
+      .populate("club", "title category image description")
+      .sort({ updatedAt: -1 });
+
+    const validMemberships = memberships.filter(
+      (membership) => membership.club !== null
+    );
+
+    return res.status(200).json(validMemberships);
+  } catch (error) {
+    console.error("Fetch membership requests error:", error);
+
+    return res.status(500).json({
+      message: "Unable to fetch your membership requests",
+    });
+  }
+};
+
+// Student: Leave a club
 export const leaveClub = async (req, res) => {
   try {
     const { clubId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(clubId)) {
+      return res.status(400).json({ message: "Invalid club ID" });
+    }
 
     const membership = await Membership.findOne({
       student: req.user._id,
       club: clubId,
     });
 
-    if (!membership) {
+    if (!membership || membership.status !== "joined") {
       return res.status(404).json({
-        message: "Membership not found",
-      });
-    }
-
-    if (membership.status === "left") {
-      return res.status(400).json({
-        message: "You have already left this club",
+        message: "Active club membership not found",
       });
     }
 
@@ -124,7 +161,182 @@ export const leaveClub = async (req, res) => {
   }
 };
 
+// Coordinator: Get pending requests for their assigned club
+export const getCoordinatorRequests = async (req, res) => {
+  try {
+    const club = await Club.findOne({
+      coordinator: req.user._id,
+    });
 
+    if (!club) {
+      return res.status(404).json({
+        message: "You are not assigned to any club",
+      });
+    }
+
+    const requests = await Membership.find({
+      club: club._id,
+      status: "pending",
+    })
+      .populate("student", "name email studentId")
+      .populate("club", "title category")
+      .sort({ createdAt: -1 });
+
+    return res.status(200).json({
+      club,
+      requests,
+    });
+  } catch (error) {
+    console.error("Coordinator requests error:", error);
+
+    return res.status(500).json({
+      message: "Unable to fetch membership requests",
+    });
+  }
+};
+
+// Coordinator: Approve a membership request
+export const approveMembership = async (req, res) => {
+  try {
+    const { membershipId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+      return res.status(400).json({
+        message: "Invalid membership ID",
+      });
+    }
+
+    const club = await Club.findOne({
+      coordinator: req.user._id,
+    });
+
+    if (!club) {
+      return res.status(403).json({
+        message: "You are not assigned to any club",
+      });
+    }
+
+    const membership = await Membership.findOneAndUpdate(
+      {
+        _id: membershipId,
+        club: club._id,
+        status: "pending",
+      },
+      {
+        $set: { status: "joined" },
+      },
+      { new: true }
+    )
+      .populate("student", "name email studentId")
+      .populate("club", "title category");
+
+    if (!membership) {
+      return res.status(404).json({
+        message: "Pending membership request not found",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Membership request approved successfully",
+      membership,
+    });
+  } catch (error) {
+    console.error("Approve membership error:", error);
+
+    return res.status(500).json({
+      message: "Unable to approve membership request",
+    });
+  }
+};
+
+// Coordinator: Reject a membership request
+export const rejectMembership = async (req, res) => {
+  try {
+    const { membershipId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(membershipId)) {
+      return res.status(400).json({
+        message: "Invalid membership ID",
+      });
+    }
+
+    const club = await Club.findOne({
+      coordinator: req.user._id,
+    });
+
+    if (!club) {
+      return res.status(403).json({
+        message: "You are not assigned to any club",
+      });
+    }
+
+    const membership = await Membership.findOneAndUpdate(
+      {
+        _id: membershipId,
+        club: club._id,
+        status: "pending",
+      },
+      {
+        $set: { status: "rejected" },
+      },
+      { new: true }
+    )
+      .populate("student", "name email studentId")
+      .populate("club", "title category");
+
+    if (!membership) {
+      return res.status(404).json({
+        message: "Pending membership request not found",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Membership request rejected",
+      membership,
+    });
+  } catch (error) {
+    console.error("Reject membership error:", error);
+
+    return res.status(500).json({
+      message: "Unable to reject membership request",
+    });
+  }
+};
+
+// Coordinator: Get approved members of their assigned club
+export const getCoordinatorMembers = async (req, res) => {
+  try {
+    const club = await Club.findOne({
+      coordinator: req.user._id,
+    });
+
+    if (!club) {
+      return res.status(404).json({
+        message: "You are not assigned to any club",
+      });
+    }
+
+    const members = await Membership.find({
+      club: club._id,
+      status: "joined",
+    })
+      .populate("student", "name email studentId")
+      .sort({ updatedAt: -1 });
+
+    return res.status(200).json({
+      club,
+      members,
+    });
+  } catch (error) {
+    console.error("Coordinator members error:", error);
+
+    return res.status(500).json({
+      message: "Unable to fetch club members",
+    });
+  }
+};
+
+// Admin: View memberships only (no approval/rejection actions)
 export const getAllMemberships = async (req, res) => {
   try {
     const {
@@ -140,9 +352,8 @@ export const getAllMemberships = async (req, res) => {
 
     const filter = {};
 
-    // Filter by membership status
     if (status !== "all") {
-      if (!["joined", "left"].includes(status)) {
+      if (!["pending", "joined", "rejected", "left"].includes(status)) {
         return res.status(400).json({
           message: "Invalid membership status",
         });
@@ -151,7 +362,6 @@ export const getAllMemberships = async (req, res) => {
       filter.status = status;
     }
 
-    // Filter by club
     if (clubId) {
       if (!mongoose.Types.ObjectId.isValid(clubId)) {
         return res.status(400).json({
@@ -162,12 +372,13 @@ export const getAllMemberships = async (req, res) => {
       filter.club = clubId;
     }
 
-    // Search students and clubs
     if (search.trim()) {
-      const regex = new RegExp(
-        search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
+      const escapedSearch = search.trim().replace(
+        /[.*+?^${}()|[\]\\]/g,
+        "\\$&"
       );
+
+      const regex = new RegExp(escapedSearch, "i");
 
       const [studentIds, clubIds] = await Promise.all([
         User.find({
@@ -178,9 +389,7 @@ export const getAllMemberships = async (req, res) => {
           ],
         }).distinct("_id"),
 
-        Club.find({
-          title: regex,
-        }).distinct("_id"),
+        Club.find({ title: regex }).distinct("_id"),
       ]);
 
       filter.$or = [
@@ -189,21 +398,31 @@ export const getAllMemberships = async (req, res) => {
       ];
     }
 
-    const [memberships, total, totalMemberships, activeMemberships, leftMemberships, totalClubs] =
-      await Promise.all([
-        Membership.find(filter)
-          .populate("student", "name email studentId")
-          .populate("club", "title category")
-          .sort({ createdAt: -1 })
-          .skip((currentPage - 1) * pageSize)
-          .limit(pageSize),
+    const [
+      memberships,
+      total,
+      totalMemberships,
+      pendingMemberships,
+      activeMemberships,
+      rejectedMemberships,
+      leftMemberships,
+      totalClubs,
+    ] = await Promise.all([
+      Membership.find(filter)
+        .populate("student", "name email studentId")
+        .populate("club", "title category")
+        .sort({ createdAt: -1 })
+        .skip((currentPage - 1) * pageSize)
+        .limit(pageSize),
 
-        Membership.countDocuments(filter),
-        Membership.countDocuments(),
-        Membership.countDocuments({ status: "joined" }),
-        Membership.countDocuments({ status: "left" }),
-        Club.countDocuments(),
-      ]);
+      Membership.countDocuments(filter),
+      Membership.countDocuments(),
+      Membership.countDocuments({ status: "pending" }),
+      Membership.countDocuments({ status: "joined" }),
+      Membership.countDocuments({ status: "rejected" }),
+      Membership.countDocuments({ status: "left" }),
+      Club.countDocuments(),
+    ]);
 
     return res.status(200).json({
       memberships,
@@ -215,7 +434,9 @@ export const getAllMemberships = async (req, res) => {
       },
       statistics: {
         totalMemberships,
+        pendingMemberships,
         activeMemberships,
+        rejectedMemberships,
         leftMemberships,
         totalClubs,
       },
@@ -228,4 +449,3 @@ export const getAllMemberships = async (req, res) => {
     });
   }
 };
-
